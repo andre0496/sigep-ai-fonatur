@@ -54,7 +54,9 @@
     .pill.ok{background:#e3f3ec;color:#1b664b}
     .pill.state{background:#f4ece1;color:var(--wine)}
     .pill.role-admin{background:#691c32;color:#fff}
-    .pill.role-coord{background:#e9c88d;color:#2d0d19}
+    .pill.role-dir{background:#2d0d19;color:var(--gold-lt)}
+    .pill.role-sub{background:#e9c88d;color:#2d0d19}
+    .pill.role-ana{background:#e3f3ec;color:#1b664b}
     .pill.role-view{background:#e5ded6;color:#4e3a32}
     .hero{background:linear-gradient(110deg,var(--wine),var(--wine-2));color:#fff;padding:24px 26px;border-radius:16px;margin:18px 0}
     .hero small{color:#f5dcd2}
@@ -69,7 +71,6 @@
     .toggle-btn{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:#fff;color:var(--wine);border:1px solid var(--wine);padding:9px 14px;border-radius:8px}
     .toggle-btn.active{background:var(--wine);color:#fff}
 
-    /* Pantalla de Login */
     #loginGate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(145deg,#3d0f1d 0%,#691c32 55%,#2d0d19 100%)}
     .login-card{background:#fff;width:min(420px,100%);border-radius:20px;padding:36px 30px;box-shadow:0 28px 80px #00000055}
     .login-brand{font-family:Georgia,serif;font-size:20px;letter-spacing:2px;color:var(--gold);font-weight:700}
@@ -90,7 +91,6 @@
 </head>
 <body>
 
-  <!-- Pantalla de acceso (Login real con Supabase) -->
   <div id="loginGate">
     <div class="login-card">
       <div class="login-brand">FONATUR</div>
@@ -110,7 +110,6 @@
     </div>
   </div>
 
-  <!-- Aplicación principal -->
   <div id="appShell" class="app-shell">
     <aside>
       <div class="brand">FONATUR</div>
@@ -118,7 +117,7 @@
       <p>GESTIÓN INTELIGENTE DE PROYECTOS</p>
       <div class="session-box" id="sessionBox"></div>
       <nav id="nav"></nav>
-      <div class="meta-foot">Executive · v3.0 · Supabase Cloud</div>
+      <div class="meta-foot">Executive · v3.2 · Supabase Cloud</div>
     </aside>
 
     <main>
@@ -138,7 +137,6 @@
     </main>
   </div>
 
-  <!-- Modal de Proyecto -->
   <div id="modalWrap" class="modal-wrap" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <form id="form" novalidate>
@@ -154,7 +152,6 @@
     </div>
   </div>
 
-  <!-- Modal de Perfil de Usuario (editar rol/estados) -->
   <div id="userModalWrap" class="modal-wrap" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
     <div class="modal-card" style="width:min(540px,96vw)">
       <form id="userForm" novalidate>
@@ -165,7 +162,9 @@
         <label>Rol
           <select name="role">
             <option value="Admin">Admin (control total)</option>
-            <option value="Coordinador">Coordinador (crear y editar)</option>
+            <option value="Director">Director (lectura total + bitácora)</option>
+            <option value="Subdirector">Subdirector / Gerente (crear y editar físico)</option>
+            <option value="Analista">Analista (solo alta de registros propios)</option>
             <option value="Consulta">Consulta (solo lectura)</option>
           </select>
         </label>
@@ -184,7 +183,7 @@
       const SUPABASE_ANON_KEY = 'sb_publishable_K1Bz7QIsap2x3xlvaAsyDA_TkbWT5yi';
       const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-      const TABS = ['Resumen','Proyectos','Estimaciones','Tarifas y dictámenes','Análisis inteligente','Usuarios','Datos'];
+      const ALL_TABS = ['Resumen','Proyectos','Estimaciones','Tarifas y dictámenes','Análisis inteligente','Usuarios','Bitácora','Datos'];
       const ESTADOS_MX = [
         'Aguascalientes','Baja California','Baja California Sur','Campeche','Chiapas','Chihuahua',
         'Ciudad de México','Coahuila','Colima','Durango','Estado de México','Guanajuato','Guerrero',
@@ -193,19 +192,19 @@
         'Tlaxcala','Veracruz','Yucatán','Zacatecas'
       ];
       const FIELDS = [
-        ['name','Nombre del proyecto','text'],
-        ['state','Estado','state'],
-        ['contract','Número de contrato','text'],
-        ['owner','Responsable','owner'],
-        ['collaborators','Colaboradores (separados por coma)','text'],
-        ['budget','Importe contratado (MXN)','number'],
-        ['spent','Importe ejercido (MXN)','number'],
-        ['paid','Importe pagado (MXN)','number'],
-        ['physical','Avance físico (%)','number'],
-        ['planned','Avance programado (%)','number'],
-        ['tariff','Tarifas pendientes','number'],
-        ['dict','Dictámenes pendientes','number'],
-        ['end_date','Fecha de conclusión','date']
+        ['name','Nombre del proyecto','text','all'],
+        ['state','Estado','state','all'],
+        ['contract','Número de contrato','text','all'],
+        ['owner','Responsable','owner','all'],
+        ['collaborators','Colaboradores (separados por coma)','text','all'],
+        ['budget','Importe contratado (MXN)','number','finance'],
+        ['spent','Importe ejercido (MXN)','number','finance'],
+        ['paid','Importe pagado (MXN)','number','finance'],
+        ['physical','Avance físico (%)','number','physical'],
+        ['planned','Avance programado (%)','number','physical'],
+        ['tariff','Tarifas pendientes','number','all'],
+        ['dict','Dictámenes pendientes','number','all'],
+        ['end_date','Fecha de conclusión','date','all']
       ];
 
       const $ = id => document.getElementById(id);
@@ -215,6 +214,7 @@
 
       let rows = [];
       let users = [];
+      let auditLogs = [];
       let sessionUser = null;
       let myProfile = null;
       let tab = 'Resumen';
@@ -224,6 +224,26 @@
       let filterQuery = '';
       let activeState = 'Todos';
       let onlyMine = false;
+
+      function role(){ return myProfile?.role || 'Consulta'; }
+      function isAdmin(){ return role() === 'Admin'; }
+      function isDirector(){ return role() === 'Director'; }
+      function isSubdirector(){ return role() === 'Subdirector'; }
+      function isAnalista(){ return role() === 'Analista'; }
+      function canCreate(){ return ['Admin','Subdirector','Analista'].includes(role()); }
+      function canEditExisting(){ return ['Admin','Subdirector'].includes(role()); }
+      function canSeeSummary(){ return ['Admin','Director','Consulta'].includes(role()); }
+      function canSeeFinance(){ return ['Admin','Director','Consulta'].includes(role()); }
+      function canSeeAdvances(){ return ['Admin','Director','Subdirector','Consulta'].includes(role()); }
+      function canSeeAudit(){ return ['Admin','Director'].includes(role()); }
+
+      function allowedTabs(){
+        if (isAdmin()) return ALL_TABS;
+        if (isDirector()) return ['Resumen','Proyectos','Estimaciones','Tarifas y dictámenes','Análisis inteligente','Bitácora','Datos'];
+        if (isSubdirector()) return ['Proyectos','Tarifas y dictámenes','Análisis inteligente'];
+        if (isAnalista()) return ['Proyectos'];
+        return ['Resumen','Proyectos','Estimaciones','Tarifas y dictámenes','Análisis inteligente'];
+      }
 
       function showErr(msg){
         const el = $('errBox');
@@ -241,12 +261,17 @@
         setTimeout(() => { el.style.display = 'none'; }, 3500);
       }
 
-      function canEdit(){
-        return myProfile && (myProfile.role === 'Admin' || myProfile.role === 'Coordinador');
-      }
-
-      function canAdmin(){
-        return myProfile && myProfile.role === 'Admin';
+      async function writeAudit(action, entity, entityId, details){
+        if (!sessionUser) return;
+        await sb.from('audit_logs').insert({
+          user_id: sessionUser.id,
+          user_email: sessionUser.email || '',
+          user_role: role(),
+          action,
+          entity,
+          entity_id: entityId ? String(entityId) : null,
+          details: details || {}
+        });
       }
 
       function snap(r){
@@ -263,10 +288,11 @@
       }
 
       async function loadData(){
-        const [pRes, uRes] = await Promise.all([
+        const queries = [
           sb.from('projects').select('*').order('updated_at', { ascending: false }),
           sb.from('profiles').select('*').order('name', { ascending: true })
-        ]);
+        ];
+        const [pRes, uRes] = await Promise.all(queries);
         if (pRes.error) { showErr('Error al cargar proyectos: ' + pRes.error.message); return; }
         if (uRes.error) { showErr('Error al cargar perfiles: ' + uRes.error.message); return; }
         rows = pRes.data || [];
@@ -278,13 +304,33 @@
           role: 'Consulta',
           states: ''
         };
+
+        if (canSeeAudit()){
+          const aRes = await sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200);
+          auditLogs = aRes.error ? [] : (aRes.data || []);
+        } else {
+          auditLogs = [];
+        }
+
+        const tabs = allowedTabs();
+        if (!tabs.includes(tab)) tab = tabs[0];
         render();
       }
 
-      function buildFields(){
+      function visibleFieldsForModal(isNew){
+        return FIELDS.filter(([n,l,t,grp]) => {
+          if (isAnalista() && grp === 'finance') return false;
+          if (isAnalista() && grp === 'physical') return false;
+          if (isSubdirector() && grp === 'finance') return false;
+          if (!isNew && isAnalista()) return false;
+          return true;
+        });
+      }
+
+      function buildFields(isNew){
         const stateOpts = ESTADOS_MX.map(e => `<option value="${esc(e)}"></option>`).join('');
         const userOpts = users.map(u => `<option value="${esc(u.name)}">${esc(u.name)} (${esc(u.role)})</option>`).join('');
-        $('fields').innerHTML = FIELDS.map(([n,l,t]) => {
+        $('fields').innerHTML = visibleFieldsForModal(isNew).map(([n,l,t]) => {
           if (t === 'state') {
             return `<label>${l}<input name="${n}" list="estadosList" placeholder="Selecciona o escribe un estado"><datalist id="estadosList">${stateOpts}</datalist></label>`;
           }
@@ -296,18 +342,20 @@
       }
 
       function openModal(i = -1){
-        if (!canEdit()) return;
-        buildFields();
+        const isNew = i < 0;
+        if (isNew && !canCreate()) return;
+        if (!isNew && !canEditExisting()) return;
+        buildFields(isNew);
         editing = i;
         const r = rows[i] || {};
         $('formError').style.display = 'none';
         $('formError').textContent = '';
-        $('modalTitle').textContent = i < 0 ? 'Registro de proyecto' : 'Actualizar: ' + (r.name || '');
+        $('modalTitle').textContent = isNew ? 'Registro de proyecto' : 'Actualizar: ' + (r.name || '');
         const form = $('form');
         for (const el of form.elements){
           if (!el.name) continue;
-          if (el.name === 'state' && i < 0) el.value = activeState !== 'Todos' ? activeState : '';
-          else if (el.name === 'owner' && i < 0) el.value = myProfile?.name || '';
+          if (el.name === 'state' && isNew) el.value = activeState !== 'Todos' ? activeState : '';
+          else if (el.name === 'owner' && isNew) el.value = myProfile?.name || '';
           else el.value = r[el.name] ?? (el.type === 'number' ? '0' : '');
         }
         $('modalWrap').classList.add('open');
@@ -317,7 +365,10 @@
 
       async function saveProject(e){
         e.preventDefault();
-        if (!canEdit()) return;
+        const isNew = editing < 0;
+        if (isNew && !canCreate()) return;
+        if (!isNew && !canEditExisting()) return;
+
         const btn = $('btnSave');
         btn.disabled = true;
         const data = Object.fromEntries(new FormData($('form')).entries());
@@ -329,29 +380,36 @@
           btn.disabled = false;
           return;
         }
+
+        const old = !isNew ? rows[editing] : null;
         const payload = {
           name,
           state: String(data.state || '').trim() || 'Sin especificar',
           contract: String(data.contract || '').trim(),
           owner: String(data.owner || '').trim(),
           collaborators: String(data.collaborators || '').trim(),
-          budget: Math.max(0, Number(String(data.budget ?? '0').replace(',', '.')) || 0),
-          spent: Math.max(0, Number(String(data.spent ?? '0').replace(',', '.')) || 0),
-          paid: Math.max(0, Number(String(data.paid ?? '0').replace(',', '.')) || 0),
-          physical: Math.min(100, Math.max(0, Number(String(data.physical ?? '0').replace(',', '.')) || 0)),
-          planned: Math.min(100, Math.max(0, Number(String(data.planned ?? '0').replace(',', '.')) || 0)),
+          budget: canSeeFinance() ? Math.max(0, Number(String(data.budget ?? '0').replace(',', '.')) || 0) : (old?.budget ?? 0),
+          spent: canSeeFinance() ? Math.max(0, Number(String(data.spent ?? '0').replace(',', '.')) || 0) : (old?.spent ?? 0),
+          paid: canSeeFinance() ? Math.max(0, Number(String(data.paid ?? '0').replace(',', '.')) || 0) : (old?.paid ?? 0),
+          physical: (!isAnalista()) ? Math.min(100, Math.max(0, Number(String(data.physical ?? '0').replace(',', '.')) || 0)) : (old?.physical ?? 0),
+          planned: (!isAnalista()) ? Math.min(100, Math.max(0, Number(String(data.planned ?? '0').replace(',', '.')) || 0)) : (old?.planned ?? 0),
           tariff: Math.max(0, Math.floor(Number(data.tariff) || 0)),
           dict: Math.max(0, Math.floor(Number(data.dict) || 0)),
           end_date: String(data.end_date || ''),
           notes: String(data.notes || ''),
           updated_at: new Date().toISOString()
         };
-        const old = editing >= 0 ? rows[editing] : null;
+
+        if (isNew){
+          payload.created_by = sessionUser.id;
+          payload.created_by_email = sessionUser.email || '';
+        }
+
         const prevHist = Array.isArray(old?.history) ? old.history : [];
         payload.history = prevHist.concat(snap(payload));
 
         let res;
-        if (editing < 0) res = await sb.from('projects').insert(payload).select().single();
+        if (isNew) res = await sb.from('projects').insert(payload).select().single();
         else res = await sb.from('projects').update(payload).eq('id', old.id).select().single();
 
         btn.disabled = false;
@@ -361,24 +419,26 @@
           fe.textContent = 'No se pudo guardar: ' + res.error.message;
           return;
         }
+        await writeAudit(isNew ? 'CREATE_PROJECT' : 'UPDATE_PROJECT', 'projects', res.data.id, { name: payload.name, state: payload.state });
         closeModal();
-        showInfo(editing < 0 ? 'Proyecto registrado en la nube.' : 'Proyecto actualizado.');
+        showInfo(isNew ? 'Proyecto registrado en la nube.' : 'Proyecto actualizado.');
         await loadData();
       }
 
       async function removeProject(i){
         const r = rows[i];
-        if (!canAdmin() || !r) return;
+        if (!isAdmin() || !r) return;
         if (!confirm('¿Eliminar definitivamente "' + r.name + '" de la base de datos?')) return;
         const { error } = await sb.from('projects').delete().eq('id', r.id);
         if (error) { showErr('No se pudo eliminar: ' + error.message); return; }
+        await writeAudit('DELETE_PROJECT', 'projects', r.id, { name: r.name, state: r.state });
         selected = -1;
         showInfo('Proyecto eliminado.');
         await loadData();
       }
 
       function openUserModal(i){
-        if (!canAdmin() || !users[i]) return;
+        if (!isAdmin() || !users[i]) return;
         editingUser = i;
         const u = users[i];
         $('userFormError').style.display = 'none';
@@ -395,7 +455,7 @@
 
       async function saveUser(e){
         e.preventDefault();
-        if (!canAdmin() || editingUser < 0) return;
+        if (!isAdmin() || editingUser < 0) return;
         const u = users[editingUser];
         const f = $('userForm');
         const name = f.elements.name.value.trim();
@@ -405,17 +465,16 @@
           fe.textContent = 'El nombre no puede estar vacío.';
           return;
         }
-        const { error } = await sb.from('profiles').update({
-          name,
-          role: f.elements.role.value,
-          states: f.elements.states.value.trim()
-        }).eq('id', u.id);
+        const nextRole = f.elements.role.value;
+        const nextStates = f.elements.states.value.trim();
+        const { error } = await sb.from('profiles').update({ name, role: nextRole, states: nextStates }).eq('id', u.id);
         if (error){
           const fe = $('userFormError');
           fe.style.display = 'block';
           fe.textContent = error.message;
           return;
         }
+        await writeAudit('UPDATE_PROFILE', 'profiles', u.id, { email: u.email, role: nextRole, states: nextStates });
         closeUserModal();
         showInfo('Perfil actualizado.');
         await loadData();
@@ -423,6 +482,7 @@
 
       function isAssignedToUser(r, u){
         if (!u) return false;
+        if (r.created_by && r.created_by === u.id) return true;
         const me = String(u.name || '').toLowerCase();
         const ownerMatch = String(r.owner || '').toLowerCase() === me;
         const collabMatch = String(r.collaborators || '').toLowerCase().split(',').map(s => s.trim()).includes(me);
@@ -448,8 +508,8 @@
       function advice(r){
         const a = [];
         if (r.planned - r.physical > 10) a.push('Desviación del programa superior a 10 puntos.');
-        if (fin(r) - r.physical > 10) a.push('Avance financiero superior al físico.');
-        if (r.spent > r.budget) a.push('Importe ejercido superior al contratado.');
+        if (canSeeFinance() && fin(r) - r.physical > 10) a.push('Avance financiero superior al físico.');
+        if (canSeeFinance() && r.spent > r.budget) a.push('Importe ejercido superior al contratado.');
         if (r.tariff || r.dict) a.push('Hay tarifas o dictámenes pendientes.');
         return a.length ? a : ['Sin alertas según las reglas actuales.'];
       }
@@ -485,63 +545,65 @@
 
       function summaryProgressChart(list){
         if (!list.length) return '<p class="muted">Sin datos de avance para graficar.</p>';
-          const items = list.slice(0, 8);
-          const max = Math.max(100, ...items.map(r => Math.max(Number(r.physical)||0, Number(r.planned)||0, fin(r))));
-          const left = 52, bottom = 210, plotW = 520, plotH = 175;
-          const step = plotW / items.length;
-          const barW = Math.min(18, Math.max(7, step * 0.24));
-          const gap = 2;
-          return `<svg class="chart-svg" viewBox="0 0 600 250">
-            ${[0,25,50,75,100].map(v => {
-          const y = bottom - (v / max) * plotH;
+        const items = list.slice(0, 8);
+        const max = Math.max(100, ...items.map(r => Math.max(Number(r.physical)||0, Number(r.planned)||0, fin(r))));
+        const left = 52, bottom = 210, plotW = 520, plotH = 175;
+        const step = plotW / items.length;
+        const barW = Math.min(18, Math.max(7, step * 0.24));
+        const gap = 2;
+        return `<svg class="chart-svg" viewBox="0 0 600 250">
+          ${[0,25,50,75,100].map(v => {
+            const y = bottom - (v / max) * plotH;
             return `<line x1="${left}" x2="${left+plotW}" y1="${y}" y2="${y}" stroke="#e8e1d9"/>
               <text x="${left-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#6d645d">${v}%</text>`;
           }).join('')}
-    ${items.map((r, i) => {
-          const cx = left + i * step + step / 2;
-          const phys = Number(r.physical) || 0;
-          const plan = Number(r.planned) || 0;
-          const fina = fin(r);
-          const hPhys = (phys / max) * plotH;
-          const hPlan = (plan / max) * plotH;
-          const hFin = (fina / max) * plotH;
-          const lbl = r.name.length > 10 ? r.name.slice(0,9) + '…' : r.name;
-          const totalW = barW * 3 + gap * 2;
-          const x0 = cx - totalW / 2;
-          return `<rect x="${x0}" y="${bottom - hPhys}" width="${barW}" height="${hPhys}" rx="2" fill="#247c65"><title>${esc(r.name)} — Físico: ${phys}%</title></rect>
-            <rect x="${x0 + barW + gap}" y="${bottom - hPlan}" width="${barW}" height="${hPlan}" rx="2" fill="#b38b50"><title>${esc(r.name)} — Programado: ${plan}%</title></rect>
-            <rect x="${x0 + (barW + gap) * 2}" y="${bottom - hFin}" width="${barW}" height="${hFin}" rx="2" fill="#691c32"><title>${esc(r.name)} — Financiero: ${fina.toFixed(1)}%</title></rect>
-            <text x="${cx}" y="${bottom + 18}" text-anchor="middle" font-size="11" fill="#4e3a32">${esc(lbl)}</text>`;
-        }).join('')}
-  </svg>
-  <div class="legend">
-    <span style="color:#247c65">● Avance físico</span>
-    <span style="color:#b38b50">● Avance programado</span>
-    <span style="color:#691c32">● Avance financiero</span>
-  </div>`;
-}
+          ${items.map((r, i) => {
+            const cx = left + i * step + step / 2;
+            const phys = Number(r.physical) || 0;
+            const plan = Number(r.planned) || 0;
+            const fina = fin(r);
+            const hPhys = (phys / max) * plotH;
+            const hPlan = (plan / max) * plotH;
+            const hFin = (fina / max) * plotH;
+            const lbl = r.name.length > 10 ? r.name.slice(0,9) + '…' : r.name;
+            const totalW = barW * 3 + gap * 2;
+            const x0 = cx - totalW / 2;
+            return `<rect x="${x0}" y="${bottom - hPhys}" width="${barW}" height="${hPhys}" rx="2" fill="#247c65"><title>${esc(r.name)} — Físico: ${phys}%</title></rect>
+              <rect x="${x0 + barW + gap}" y="${bottom - hPlan}" width="${barW}" height="${hPlan}" rx="2" fill="#b38b50"><title>${esc(r.name)} — Programado: ${plan}%</title></rect>
+              <rect x="${x0 + (barW + gap) * 2}" y="${bottom - hFin}" width="${barW}" height="${hFin}" rx="2" fill="#691c32"><title>${esc(r.name)} — Financiero: ${fina.toFixed(1)}%</title></rect>
+              <text x="${cx}" y="${bottom + 18}" text-anchor="middle" font-size="11" fill="#4e3a32">${esc(lbl)}</text>`;
+          }).join('')}
+        </svg>
+        <div class="legend">
+          <span style="color:#247c65">● Avance físico</span>
+          <span style="color:#b38b50">● Avance programado</span>
+          <span style="color:#691c32">● Avance financiero</span>
+        </div>`;
+      }
 
       function renderSessionBox(){
         $('sessionBox').innerHTML = `
           <span>Sesión activa</span>
           <strong>${esc(myProfile?.name || sessionUser?.email)}</strong>
-          <span>Rol: ${esc(myProfile?.role || 'Consulta')}</span>
+          <span>Rol: ${esc(role())}</span>
           <button type="button" id="btnLogout">Cerrar sesión</button>
         `;
         $('btnLogout').onclick = async () => {
+          await writeAudit('LOGOUT', 'auth', sessionUser?.id, { email: sessionUser?.email });
           await sb.auth.signOut();
           sessionUser = null;
           myProfile = null;
           rows = [];
           users = [];
+          auditLogs = [];
           $('appShell').classList.remove('visible');
           $('loginGate').style.display = 'flex';
         };
       }
 
-      function rolePill(role){
-        const cls = role === 'Admin' ? 'role-admin' : role === 'Coordinador' ? 'role-coord' : 'role-view';
-        return `<span class="pill ${cls}">${esc(role)}</span>`;
+      function rolePill(r){
+        const map = { Admin:'role-admin', Director:'role-dir', Subdirector:'role-sub', Analista:'role-ana' };
+        return `<span class="pill ${map[r] || 'role-view'}">${esc(r)}</span>`;
       }
 
       function filteredWithIndex(){
@@ -553,12 +615,11 @@
 
       function render(){
         renderSessionBox();
-        const editable = canEdit();
-        const admin = canAdmin();
-        $('btnNew').disabled = !editable;
-        $('btnNew').title = editable ? '' : 'Tu rol es de solo lectura';
+        const tabs = allowedTabs();
+        $('btnNew').disabled = !canCreate();
+        $('btnNew').title = canCreate() ? '' : 'Tu rol es de solo lectura';
 
-        $('nav').innerHTML = TABS.map(t =>
+        $('nav').innerHTML = tabs.map(t =>
           `<button type="button" data-tab="${t}" class="${t===tab && selected<0?'active':''}">${t}</button>`
         ).join('');
         $('nav').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
@@ -569,19 +630,24 @@
           $('title').textContent = 'Expediente individual';
           const r = rows[selected];
           const st = statusOf(r);
+          const cards = [];
+          if (canSeeAdvances()) cards.push(['Avance físico', r.physical + '%'], ['Avance programado', (r.planned || 0) + '%']);
+          if (canSeeFinance()) cards.push(['Avance financiero', fin(r).toFixed(1) + '%'], ['Contratado', money(r.budget)], ['Ejercido', money(r.spent)], ['Pagado', money(r.paid)], ['Saldo', money(r.budget - r.spent)]);
+          if (!cards.length) cards.push(['Estado', r.state], ['Contrato', r.contract || '—']);
+
           $('view').innerHTML = `
             <div class="actions">
               <button type="button" class="secondary" id="btnBack">← Proyectos</button>
-              ${editable ? `<button type="button" id="btnEditDetail">Actualizar</button>` : '<span class="pill role-view">Solo lectura</span>'}
-              ${admin ? `<button type="button" class="danger" id="btnDelDetail">Eliminar</button>` : ''}
+              ${canEditExisting() ? `<button type="button" id="btnEditDetail">Actualizar</button>` : '<span class="pill role-view">Solo lectura</span>'}
+              ${isAdmin() ? `<button type="button" class="danger" id="btnDelDetail">Eliminar</button>` : ''}
             </div>
             <div class="hero">
               <small>${esc(r.state)} · CONTRATO ${esc(r.contract)} · ${st.label}</small>
               <h2>${esc(r.name)}</h2>
               Responsable: ${esc(r.owner || 'Sin asignar')}${r.collaborators ? ' · Colaboradores: ' + esc(r.collaborators) : ''}
             </div>
-            <div class="grid">${[['Avance físico',r.physical+'%'],['Avance financiero',fin(r).toFixed(1)+'%'],['Contratado',money(r.budget)],['Ejercido',money(r.spent)],['Pagado',money(r.paid)],['Saldo',money(r.budget-r.spent)]].map(([k,v])=>`<div class="card"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
-            <section><h3>Diagnóstico</h3>${advice(r).map(a=>`<p>• ${esc(a)}</p>`).join('')}</section>
+            <div class="grid">${cards.map(([k,v])=>`<div class="card"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
+            ${canSeeAdvances() ? `<section><h3>Diagnóstico</h3>${advice(r).map(a=>`<p>• ${esc(a)}</p>`).join('')}</section>` : ''}
             <section><h3>Notas</h3><p>${esc(r.notes || 'Sin observaciones registradas.')}</p></section>
           `;
           $('btnBack').onclick = () => { selected = -1; tab = 'Proyectos'; render(); };
@@ -597,15 +663,15 @@
         const counts = getStateCounts(rows);
         let html = '';
 
-        if (tab === 'Resumen'){
+        if (tab === 'Resumen' && canSeeSummary()){
+          const kpis = [
+            ['Proyectos' + (activeState==='Todos'?'':' ('+esc(activeState)+')'), scopedRows.length],
+            ['Estados registrados', counts.length]
+          ];
+          if (canSeeFinance()) kpis.push(['Contratado', money(sum('budget'))], ['Ejercido', money(sum('spent'))]);
+          kpis.push(['Dictámenes', sum('dict')]);
           html = stateTabsHtml() +
-            `<div class="grid">${[
-              ['Proyectos' + (activeState==='Todos'?'':' ('+esc(activeState)+')'), scopedRows.length],
-              ['Estados registrados', counts.length],
-              ['Contratado', money(sum('budget'))],
-              ['Ejercido', money(sum('spent'))],
-              ['Dictámenes', sum('dict')]
-            ].map(([l,n])=>`<div class="card"><small>${l}</small><strong>${n}</strong></div>`).join('')}</div>
+            `<div class="grid">${kpis.map(([l,n])=>`<div class="card"><small>${l}</small><strong>${n}</strong></div>`).join('')}</div>
             <div class="charts-grid">
               <section><h3>Proyectos por estado</h3>${stateBarChart(counts)}</section>
               <section><h3>Avance físico vs. programado vs. financiero${activeState==='Todos'?'':' — '+esc(activeState)}</h3>${summaryProgressChart(scopedRows)}</section>
@@ -614,10 +680,10 @@
           html = stateTabsHtml() + listHtml(scoped);
         } else if (tab === 'Análisis inteligente'){
           html = stateTabsHtml() + scoped.map(({r,i})=>`<section><h3>${esc(r.name)} <span class="pill state">${esc(r.state)}</span></h3>${advice(r).map(a=>`<p>• ${esc(a)}</p>`).join('')}<button type="button" class="secondary" data-open="${i}">Abrir</button></section>`).join('');
-        } else if (tab === 'Usuarios'){
+        } else if (tab === 'Usuarios' && isAdmin()){
           html = `<section>
             <h3 style="margin-top:0">Usuarios registrados en Supabase</h3>
-            <p class="muted" style="margin-top:0">Para agregar un usuario nuevo, créalo en <b>Supabase → Authentication → Users</b> y agrega su fila en <b>profiles</b>. Aquí el Admin puede editar su nombre, rol y estados asignados.</p>
+            <p class="muted" style="margin-top:0">Crea cuentas en <b>Supabase → Authentication → Users</b> (el trigger crea su perfil automáticamente). Aquí el Admin asigna rol y estados.</p>
             <div class="scroll">
               <table>
                 <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estados asignados</th><th>Proyectos</th><th>Acciones</th></tr></thead>
@@ -627,23 +693,44 @@
                   <td>${rolePill(u.role)}</td>
                   <td>${esc(u.states || 'Todos')}</td>
                   <td>${rows.filter(r => isAssignedToUser(r, u)).length}</td>
-                  <td>${admin ? `<button type="button" class="secondary" data-uedit="${i}">Editar</button>` : '—'}</td>
+                  <td><button type="button" class="secondary" data-uedit="${i}">Editar</button></td>
                 </tr>`).join('')}</tbody>
               </table>
             </div>
           </section>`;
+        } else if (tab === 'Bitácora' && canSeeAudit()){
+          html = `<section>
+            <h3 style="margin-top:0">Bitácora de accesos y movimientos</h3>
+            <p class="muted" style="margin-top:0">Registro de inicios de sesión, cierres y cambios en proyectos o perfiles.</p>
+            <div class="scroll">
+              <table>
+                <thead><tr><th>Fecha</th><th>Usuario</th><th>Rol</th><th>Acción</th><th>Entidad</th><th>Detalle</th></tr></thead>
+                <tbody>${auditLogs.map(l => `<tr>
+                  <td>${esc(new Date(l.created_at).toLocaleString('es-MX'))}</td>
+                  <td>${esc(l.user_email || l.user_id || '—')}</td>
+                  <td>${rolePill(l.user_role || 'Consulta')}</td>
+                  <td><b>${esc(l.action)}</b></td>
+                  <td>${esc(l.entity || '—')}</td>
+                  <td><small>${esc(JSON.stringify(l.details || {}))}</small></td>
+                </tr>`).join('') || '<tr><td colspan="6">Sin eventos registrados aún.</td></tr>'}</tbody>
+              </table>
+            </div>
+          </section>`;
         } else if (tab === 'Datos'){
-          html = `<section><h3>Exportación de respaldo</h3><p class="muted">Tus datos viven en Supabase en tiempo real. Puedes descargar una copia JSON local en cualquier momento.</p><div class="actions"><button type="button" id="btnExport">Exportar JSON</button><button type="button" class="secondary" onclick="print()">Imprimir reporte</button></div></section>`;
-        } else {
-          const cols = tab === 'Estimaciones'
-            ? [['name','Proyecto'],['state','Estado'],['budget','Contratado'],['spent','Ejercido'],['paid','Pagado']]
-            : [['name','Proyecto'],['state','Estado'],['owner','Responsable'],['tariff','Tarifas'],['dict','Dictámenes']];
+          html = `<section><h3>Exportación de respaldo</h3><p class="muted">Copia JSON de proyectos y perfiles visibles para tu rol.</p><div class="actions"><button type="button" id="btnExport">Exportar JSON</button><button type="button" class="secondary" onclick="print()">Imprimir reporte</button></div></section>`;
+        } else if (tab === 'Estimaciones' && canSeeFinance()){
+          const cols = [['name','Proyecto'],['state','Estado'],['budget','Contratado'],['spent','Ejercido'],['paid','Pagado']];
           html = stateTabsHtml() + `<section class="scroll"><table><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th>Acciones</th></tr></thead><tbody>${
-            scoped.map(({r,i})=>`<tr>${cols.map(([k])=>`<td>${esc(['budget','spent','paid'].includes(k)?money(r[k]):r[k])}</td>`).join('')}<td><div class="actions"><button type="button" data-open="${i}">Abrir</button>${editable?`<button type="button" class="secondary" data-edit="${i}">Editar</button>`:''}${admin?`<button type="button" class="danger" data-del="${i}">Eliminar</button>`:''}</div></td></tr>`).join('')
+            scoped.map(({r,i})=>`<tr>${cols.map(([k])=>`<td>${esc(['budget','spent','paid'].includes(k)?money(r[k]):r[k])}</td>`).join('')}<td><div class="actions"><button type="button" data-open="${i}">Abrir</button>${canEditExisting()?`<button type="button" class="secondary" data-edit="${i}">Editar</button>`:''}${isAdmin()?`<button type="button" class="danger" data-del="${i}">Eliminar</button>`:''}</div></td></tr>`).join('')
+          }</tbody></table></section>`;
+        } else {
+          const cols = [['name','Proyecto'],['state','Estado'],['owner','Responsable'],['tariff','Tarifas'],['dict','Dictámenes']];
+          html = stateTabsHtml() + `<section class="scroll"><table><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th>Acciones</th></tr></thead><tbody>${
+            scoped.map(({r,i})=>`<tr>${cols.map(([k])=>`<td>${esc(r[k])}</td>`).join('')}<td><div class="actions"><button type="button" data-open="${i}">Abrir</button>${canEditExisting()?`<button type="button" class="secondary" data-edit="${i}">Editar</button>`:''}${isAdmin()?`<button type="button" class="danger" data-del="${i}">Eliminar</button>`:''}</div></td></tr>`).join('')
           }</tbody></table></section>`;
         }
 
-        if (!rows.length && !['Datos','Usuarios'].includes(tab)) html += '<section>Sin proyectos registrados. Haz clic en <b>+ Nuevo proyecto</b>.</section>';
+        if (!rows.length && !['Datos','Usuarios','Bitácora'].includes(tab)) html += '<section>Sin proyectos registrados. Haz clic en <b>+ Nuevo proyecto</b>.</section>';
         $('view').innerHTML = html;
 
         $('view').querySelectorAll('[data-state]').forEach(b => b.onclick = () => { activeState = b.dataset.state; render(); });
@@ -655,8 +742,11 @@
         if (qInput) qInput.oninput = () => { filterQuery = qInput.value; render(); };
         if ($('btnOnlyMine')) $('btnOnlyMine').onclick = () => { onlyMine = !onlyMine; render(); };
         if ($('btnExport')) $('btnExport').onclick = () => {
+          const payload = { version:'3.2', projects: rows };
+          if (isAdmin()) payload.profiles = users;
+          if (canSeeAudit()) payload.audit_logs = auditLogs;
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'3.0', projects: rows, profiles: users },null,2)],{type:'application/json'}));
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
           a.download = 'sigep-supabase-respaldo.json';
           a.click();
           URL.revokeObjectURL(a.href);
@@ -664,7 +754,6 @@
       }
 
       function listHtml(scoped){
-        const editable = canEdit();
         const q = filterQuery.trim().toLowerCase();
         const items = scoped.filter(({r})=>!q || [r.name,r.state,r.contract,r.owner,r.collaborators].join(' ').toLowerCase().includes(q));
         return `<div class="hero"><small>PORTAFOLIO${activeState==='Todos'?'':' · '+esc(activeState.toUpperCase())}${onlyMine?' · MIS PROYECTOS':''}</small><h2>Seguimiento de proyectos</h2></div>
@@ -682,22 +771,25 @@
                 </div>
                 <h3>${esc(r.name)}</h3>
                 <small>${esc(r.contract)} · ${esc(r.owner || 'Sin asignar')}</small>
-                <p><b>${r.physical}%</b> físico</p>
-                <progress max="100" value="${r.physical}"></progress>
+                ${canSeeAdvances() ? `<p><b>${r.physical}%</b> físico · <b>${r.planned || 0}%</b> programado</p><progress max="100" value="${r.physical}"></progress>` : '<p class="muted">Registro capturado (avance oculto para tu rol).</p>'}
               </div>
               <div class="actions" style="margin-top:10px">
                 <button type="button" data-open="${i}">Ver expediente</button>
-                ${editable?`<button type="button" class="secondary" data-edit="${i}">Editar</button>`:''}
+                ${canEditExisting()?`<button type="button" class="secondary" data-edit="${i}">Editar</button>`:''}
               </div>
             </section>`;
           }).join('') || '<section>Sin proyectos que coincidan con el filtro.</section>'}</div>`;
       }
 
-      async function enterApp(user){
+      async function enterApp(user, logLogin = false){
         sessionUser = user;
         $('loginGate').style.display = 'none';
         $('appShell').classList.add('visible');
         await loadData();
+        if (logLogin){
+          await writeAudit('LOGIN', 'auth', user.id, { email: user.email });
+          if (canSeeAudit()) await loadData();
+        }
       }
 
       $('loginForm').addEventListener('submit', async e => {
@@ -719,7 +811,7 @@
           errEl.textContent = 'Acceso denegado: ' + error.message;
           return;
         }
-        await enterApp(data.user);
+        await enterApp(data.user, true);
       });
 
       $('btnNew').addEventListener('click', () => openModal(-1));
@@ -732,9 +824,8 @@
       $('userModalWrap').addEventListener('click', e => { if (e.target === $('userModalWrap')) closeUserModal(); });
       $('userForm').addEventListener('submit', saveUser);
 
-      // Revisar si ya hay sesión abierta
       sb.auth.getSession().then(({ data }) => {
-        if (data?.session?.user) enterApp(data.session.user);
+        if (data?.session?.user) enterApp(data.session.user, false);
       });
     })();
   </script>
