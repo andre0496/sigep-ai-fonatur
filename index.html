@@ -485,29 +485,41 @@
 
       function summaryProgressChart(list){
         if (!list.length) return '<p class="muted">Sin datos de avance para graficar.</p>';
-        const items = list.slice(0, 8);
-        const max = Math.max(100, ...items.map(r => fin(r)));
-        const left = 52, bottom = 210, plotW = 520, plotH = 175;
-        const step = plotW / items.length;
-        const barW = Math.min(26, Math.max(10, step * 0.34));
-        return `<svg class="chart-svg" viewBox="0 0 600 250">
-          ${[0,25,50,75,100].map(v => {
-            const y = bottom - (v / max) * plotH;
+          const items = list.slice(0, 8);
+          const max = Math.max(100, ...items.map(r => Math.max(Number(r.physical)||0, Number(r.planned)||0, fin(r))));
+          const left = 52, bottom = 210, plotW = 520, plotH = 175;
+          const step = plotW / items.length;
+          const barW = Math.min(18, Math.max(7, step * 0.24));
+          const gap = 2;
+          return `<svg class="chart-svg" viewBox="0 0 600 250">
+            ${[0,25,50,75,100].map(v => {
+          const y = bottom - (v / max) * plotH;
             return `<line x1="${left}" x2="${left+plotW}" y1="${y}" y2="${y}" stroke="#e8e1d9"/>
               <text x="${left-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#6d645d">${v}%</text>`;
           }).join('')}
-          ${items.map((r, i) => {
-            const cx = left + i * step + step / 2;
-            const hPhys = (r.physical / max) * plotH;
-            const hFin = (fin(r) / max) * plotH;
-            const lbl = r.name.length > 10 ? r.name.slice(0,9) + '…' : r.name;
-            return `<rect x="${cx - barW - 2}" y="${bottom - hPhys}" width="${barW}" height="${hPhys}" rx="3" fill="#247c65"><title>${esc(r.name)} — Físico: ${r.physical}%</title></rect>
-              <rect x="${cx + 2}" y="${bottom - hFin}" width="${barW}" height="${hFin}" rx="3" fill="#691c32"><title>${esc(r.name)} — Financiero: ${fin(r).toFixed(1)}%</title></rect>
-              <text x="${cx}" y="${bottom + 18}" text-anchor="middle" font-size="11" fill="#4e3a32">${esc(lbl)}</text>`;
-          }).join('')}
-        </svg>
-        <div class="legend"><span style="color:#247c65">● Avance físico</span><span style="color:#691c32">● Avance financiero</span></div>`;
-      }
+    ${items.map((r, i) => {
+          const cx = left + i * step + step / 2;
+          const phys = Number(r.physical) || 0;
+          const plan = Number(r.planned) || 0;
+          const fina = fin(r);
+          const hPhys = (phys / max) * plotH;
+          const hPlan = (plan / max) * plotH;
+          const hFin = (fina / max) * plotH;
+          const lbl = r.name.length > 10 ? r.name.slice(0,9) + '…' : r.name;
+          const totalW = barW * 3 + gap * 2;
+          const x0 = cx - totalW / 2;
+          return `<rect x="${x0}" y="${bottom - hPhys}" width="${barW}" height="${hPhys}" rx="2" fill="#247c65"><title>${esc(r.name)} — Físico: ${phys}%</title></rect>
+            <rect x="${x0 + barW + gap}" y="${bottom - hPlan}" width="${barW}" height="${hPlan}" rx="2" fill="#b38b50"><title>${esc(r.name)} — Programado: ${plan}%</title></rect>
+            <rect x="${x0 + (barW + gap) * 2}" y="${bottom - hFin}" width="${barW}" height="${hFin}" rx="2" fill="#691c32"><title>${esc(r.name)} — Financiero: ${fina.toFixed(1)}%</title></rect>
+            <text x="${cx}" y="${bottom + 18}" text-anchor="middle" font-size="11" fill="#4e3a32">${esc(lbl)}</text>`;
+        }).join('')}
+  </svg>
+  <div class="legend">
+    <span style="color:#247c65">● Avance físico</span>
+    <span style="color:#b38b50">● Avance programado</span>
+    <span style="color:#691c32">● Avance financiero</span>
+  </div>`;
+}
 
       function renderSessionBox(){
         $('sessionBox').innerHTML = `
@@ -596,7 +608,7 @@
             ].map(([l,n])=>`<div class="card"><small>${l}</small><strong>${n}</strong></div>`).join('')}</div>
             <div class="charts-grid">
               <section><h3>Proyectos por estado</h3>${stateBarChart(counts)}</section>
-              <section><h3>Avance físico vs. financiero${activeState==='Todos'?'':' — '+esc(activeState)}</h3>${summaryProgressChart(scopedRows)}</section>
+              <section><h3>Avance físico vs. programado vs. financiero${activeState==='Todos'?'':' — '+esc(activeState)}</h3>${summaryProgressChart(scopedRows)}</section>
             </div>` + listHtml(scoped);
         } else if (tab === 'Proyectos'){
           html = stateTabsHtml() + listHtml(scoped);
