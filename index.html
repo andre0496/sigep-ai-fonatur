@@ -558,7 +558,6 @@ function summaryProgressChart(list){
           financial: fin(r)
         }];
 
-    // Si hay varios registros del mismo proyecto en el mismo mes, toma el último de ese mes
     const perProjectMonth = new Map();
     for (const h of hist){
       const d = new Date(h.ts || r.updated_at || Date.now());
@@ -592,48 +591,72 @@ function summaryProgressChart(list){
       label: `${monthNames[Number(mo) - 1]} ${yr.slice(2)}`,
       physical: avg(b.phys),
       planned: avg(b.plan),
-      financial: avg(b.fin),
-      count: b.phys.length
+      financial: avg(b.fin)
     };
   });
 
-  const max = Math.max(100, ...series.map(s => Math.max(s.physical, s.planned, s.financial)));
-  const left = 52, bottom = 210, plotW = 520, plotH = 175;
-  const binW = plotW / series.length;
-  const subW = binW / 3; // Histograma: barras contiguas sin espacio entre sí
+  // Si solo hay 1 mes registrado, duplicamos el vértice para que el área se dibuje en lugar de colapsar a una línea
+  const pts = series.length === 1 ? [series[0], { ...series[0], label: series[0].label + ' (act.)' }] : series;
 
-  return `<svg class="chart-svg" viewBox="0 0 600 250">
+  const max = Math.max(100, ...pts.map(s => Math.max(s.physical, s.planned, s.financial)));
+  const left = 52, bottom = 210, plotW = 520, plotH = 175;
+  const stepX = pts.length > 1 ? plotW / (pts.length - 1) : plotW;
+
+  const toX = i => left + i * stepX;
+  const toY = v => bottom - (Math.max(0, Number(v) || 0) / max) * plotH;
+
+  const areaPath = getter => {
+    const coords = pts.map((s, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(getter(s)).toFixed(1)}`);
+    return `${coords.join(' ')} L ${toX(pts.length - 1).toFixed(1)} ${bottom} L ${left} ${bottom} Z`;
+  };
+
+  const linePath = getter =>
+    pts.map((s, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(getter(s)).toFixed(1)}`).join(' ');
+
+  const lastIdx = pts.length - 1;
+  const last = pts[lastIdx];
+  const showAlertDot = (last.planned - last.physical) > 10;
+
+  return `<svg class="chart-svg" viewBox="0 0 600 255">
     ${[0,25,50,75,100].map(v => {
-      const y = bottom - (v / max) * plotH;
-      return `<line x1="${left}" x2="${left + plotW}" y1="${y}" y2="${y}" stroke="#e8e1d9"/>
+      const y = toY(v);
+      return `<line x1="${left}" x2="${left + plotW}" y1="${y}" y2="${y}" stroke="#dcd5cc" stroke-width="1"/>
         <text x="${left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#6d645d">${v}%</text>`;
     }).join('')}
-    ${series.map((s, i) => {
-      const x0 = left + i * binW;
-      const hPhys = (s.physical / max) * plotH;
-      const hPlan = (s.planned / max) * plotH;
-      const hFin = (s.financial / max) * plotH;
-      return `
-        <rect x="${x0}" y="${bottom - hPhys}" width="${subW}" height="${hPhys}" fill="#247c65" stroke="#fff" stroke-width="0.6">
-          <title>${esc(s.label)} (${s.count} proy.) — Físico prom.: ${s.physical.toFixed(1)}%</title>
-        </rect>
-        <rect x="${x0 + subW}" y="${bottom - hPlan}" width="${subW}" height="${hPlan}" fill="#b38b50" stroke="#fff" stroke-width="0.6">
-          <title>${esc(s.label)} (${s.count} proy.) — Programado prom.: ${s.planned.toFixed(1)}%</title>
-        </rect>
-        <rect x="${x0 + subW * 2}" y="${bottom - hFin}" width="${subW}" height="${hFin}" fill="#691c32" stroke="#fff" stroke-width="0.6">
-          <title>${esc(s.label)} (${s.count} proy.) — Financiero prom.: ${s.financial.toFixed(1)}%</title>
-        </rect>
-        <line x1="${x0 + binW}" x2="${x0 + binW}" y1="${bottom - plotH}" y2="${bottom + 4}" stroke="#d8cfc4" stroke-dasharray="2,2"/>
-        <text x="${x0 + binW / 2}" y="${bottom + 18}" text-anchor="middle" font-size="11" fill="#4e3a32">${esc(s.label)}</text>`;
-    }).join('')}
-    <line x1="${left}" x2="${left}" y1="${bottom - plotH}" y2="${bottom}" stroke="#b8aea2"/>
-    <line x1="${left}" x2="${left + plotW}" y1="${bottom}" y2="${bottom}" stroke="#b8aea2"/>
+
+    <path d="${areaPath(s => s.financial)}" fill="#691c32" fill-opacity="0.72"/>
+    <path d="${areaPath(s => s.planned)}" fill="#b38b50" fill-opacity="0.62"/>
+    <path d="${areaPath(s => s.physical)}" fill="#247c65" fill-opacity="0.58"/>
+
+    <path d="${linePath(s => s.financial)}" fill="none" stroke="#691c32" stroke-width="2"/>
+    <path d="${linePath(s => s.planned)}" fill="none" stroke="#b38b50" stroke-width="2"/>
+    <path d="${linePath(s => s.physical)}" fill="none" stroke="#247c65" stroke-width="2"/>
+
+    ${pts.map((s, i) => `
+      <text x="${toX(i)}" y="${bottom + 20}" text-anchor="middle" font-size="11" fill="#4e3a32">${esc(s.label)}</text>
+      <circle cx="${toX(i)}" cy="${toY(s.physical)}" r="3" fill="#247c65">
+        <title>${esc(s.label)} — Físico: ${s.physical.toFixed(1)}%</title>
+      </circle>
+      <circle cx="${toX(i)}" cy="${toY(s.planned)}" r="3" fill="#b38b50">
+        <title>${esc(s.label)} — Programado: ${s.planned.toFixed(1)}%</title>
+      </circle>
+      <circle cx="${toX(i)}" cy="${toY(s.financial)}" r="3" fill="#691c32">
+        <title>${esc(s.label)} — Financiero: ${s.financial.toFixed(1)}%</title>
+      </circle>
+    `).join('')}
+
+    ${showAlertDot ? `<circle cx="${toX(lastIdx)}" cy="${toY(last.physical)}" r="6" fill="#8f2424" stroke="#fff" stroke-width="1.5">
+      <title>Alerta en ${esc(last.label)}: desvío mayor a 10 pts entre programado y físico</title>
+    </circle>` : ''}
+
+    <line x1="${left}" x2="${left}" y1="${toY(max)}" y2="${bottom}" stroke="#9e9489" stroke-width="1.5"/>
+    <line x1="${left}" x2="${left + plotW}" y1="${bottom}" y2="${bottom}" stroke="#9e9489" stroke-width="1.5"/>
   </svg>
   <div class="legend">
     <span style="color:#247c65">■ Avance físico</span>
     <span style="color:#b38b50">■ Avance programado</span>
     <span style="color:#691c32">■ Avance financiero</span>
-    <span class="muted">· Promedio mensual por proyecto</span>
+    ${showAlertDot ? '<span style="color:#8f2424">● Desvío > 10%</span>' : ''}
   </div>`;
 }
       function renderSessionBox(){
